@@ -209,6 +209,35 @@ for(const [name,market] of [['twseMargin','上市'],['tpexMargin','上櫃']]){
 }
 // 照上次游標往更早日期回補；休市不占交易日，也不重抓完整庫。
 // 保留嚴格驗證：未知的空回應不得略過、不得寫入錯誤日期資料。
+// Catch up recent missing trading days independently of the old history cursor.
+const recentGaps=[];
+const marketDate=Object.values(store.markets).map(x=>x.date).filter(Boolean).sort()[0];
+if(marketDate){
+ const counts=new Map();
+ for(const st of Object.values(store.stocks))for(const b of st.bars||[]){
+  if(b.d<dayShift(marketDate,-21)||b.d>marketDate)continue;
+  const k=b.d+'|'+st.market;counts.set(k,(counts.get(k)||0)+1);
+ }
+ for(let days=1;days<=21;days++){
+  const d=dayShift(marketDate,-days);
+  if(!weekday(d)||isVerifiedClosure(d))continue;
+  if((counts.get(d+'|上市')||0)>=500&&(counts.get(d+'|上櫃')||0)>=250)continue;
+  recentGaps.push(d);
+ }
+}
+const repairedRecent=[];
+for(const d of recentGaps.slice(0,12)){
+ try{
+  const urls=[SOURCES.twseHistory.replace('{date}',d.replaceAll('-','')),SOURCES.tpexHistory.replace('{yyyy}',d.slice(0,4)).replace('{mm}',d.slice(5,7)).replace('{dd}',d.slice(8,10))];
+  const pair=[];
+  for(let j=0;j<2;j++){pair.push(inspectHistory(await json(urls[j]),j===0?'上市':'上櫃',d));await nap(1150)}
+  const check=classifyHistoryPair(pair[0],pair[1],d);
+  if(check.kind==='closed')continue;
+  for(const rows of [check.twse,check.tpex])for(const b of rows)addBar(store,b);
+  repairedRecent.push(d);changed=true;
+ }catch(e){errors.push(d+' 近期缺口回補：'+e.message)}
+}
+console.log('近21日缺口',recentGaps.length,'回補成功',repairedRecent.length);
 let cursor=store.backfillCursor||dayShift(todayTaipei(),-2);
 let completed=0,skipped=0,failedDate=null;
 for(let i=0;i<chosen;i++){
@@ -277,6 +306,19 @@ async function processChipMarket(market,d){
     console.warn('::warning::法人資料缺漏，已保留待重試',message);
   }
   await nap(800);
+}
+// Backfill recent gaps as well as gaps from a previous partial repair.
+const recentChipDates=knownDays.slice(0,16);
+const chipCoverage=new Map();
+for(const st of Object.values(store.stocks))for(const v of st.institutions||[]){
+ if(!recentChipDates.includes(v.d)||![v.foreign,v.trust,v.dealer].every(Number.isFinite))continue;
+ const k=v.d+'|'+st.market;chipCoverage.set(k,(chipCoverage.get(k)||0)+1);
+}
+for(const d of recentChipDates){
+ for(const market of ['上市','上櫃']){
+  if((chipCoverage.get(d+'|'+market)||0)>=(market==='上市'?500:250))continue;
+  await processChipMarket(market,d);
+ }
 }
 if(chipDays){
   // 舊欠缺資料重試（獨立額度，不再壓縮新日期掃描量）
