@@ -20,7 +20,7 @@ test('台指期須依 TX/契約月份/盤別分開儲存',()=>{
  {Date:'20261118',Contract:'TX', 'ContractMonth(Week)':'202612',Open:'26300',High:'26360',Low:'26200',Last:'26320',SettlementPrice:'26319',TradingSession:'一般',OpenInterest:'123456'},
  {Date:'20261118',Contract:'TX', 'ContractMonth(Week)':'202612',Last:'26400',TradingSession:'盤後'},
  {Date:'20261118',Contract:'MTX', 'ContractMonth(Week)':'202611',Last:'999'},
- {Date:'20261118',Contract:'TX', 'ContractMonth(Week)':'202701',Last:'28000',TradingSession:'一般'}]);
+ {Date:'20261118',Contract:'TX', 'ContractMonth(Week)':'202701',Last:'28000',TradingSession:'一般'}],{asOf:'2026-11-18T06:00:00Z'});
  assert.equal(f.contractMonth,'202612');assert.equal(f.day.close,26320);assert.equal(f.night.close,26400);assert.equal(f.day.settlement,26319);
 });
 test('融資融券只接受對應欄位；官方資料晚一天會保留官方日期',()=>{
