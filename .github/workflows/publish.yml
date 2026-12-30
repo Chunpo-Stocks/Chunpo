@@ -46,7 +46,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy_retry.outputs.page_url || steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -82,8 +82,23 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ./public
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 等待部署檔案索引同步
+        run: sleep 15
       - name: 部署 GitHub Pages
         id: deploy
+        continue-on-error: true
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: 等待 Pages 重試
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - name: 重試 GitHub Pages 部署
+        id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: 確認已部署行情與法人日期
         run: node scripts/check-freshness.mjs --remote
