@@ -63,12 +63,15 @@ jobs:
           CHIP_DAYS: ${{ github.event.inputs.chip_days || (github.event_name == 'schedule' && github.event.schedule == '0 16 * * 1-5' && '2' || '0') }}
         run: |
           node scripts/update.mjs --backfill-days="$BACKFILL_DAYS" --chip-days="$CHIP_DAYS"
-          # Run one bounded retry when the current weekday close is not yet present.
-          if ! node scripts/check-freshness.mjs; then
-            echo "::warning::行情尚未同步；稍後再向官方取數一次"
-            sleep 30
+          # Retry transient source failures, but never publish a stale snapshot as a new release.
+          for attempt in 1 2 3; do
+            if node scripts/check-freshness.mjs; then break; fi
+            echo "::warning::行情或法人尚未同步；補抓 ${attempt}/3"
+            sleep 45
             node scripts/update.mjs --backfill-days=0 --chip-days=0
-          fi
+          done
+      - name: 部署前強制核對資料日期（過期不發布）
+        run: node scripts/check-freshness.mjs
       - name: 保存唯一歷史資料庫（不把個股細節兩千個檔案每天重複提交）
         run: |
           git config user.name 'stock-data-bot'
